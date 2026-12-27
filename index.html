@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#008F86">
+<meta name="robots" content="noindex">
+<title>Hanoi Sushi · Carta Mall Plaza</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+  tailwind.config = { theme: { extend: { colors: {
+    agua: '#008F86', morado: '#7B42D4', fondo: '#F6F7F8'
+  } } } };
+</script>
+<style>
+  [hidden] { display: none !important; }
+  body { background: #F6F7F8; -webkit-tap-highlight-color: transparent; }
+  dialog::backdrop { background: rgba(15, 23, 42, .55); }
+  dialog { margin: auto auto 0; }
+  @media (min-width: 640px) { dialog { margin: auto; } }
+  body:has(dialog[open]) { overflow: hidden; }
+</style>
+</head>
+<body class="bg-fondo text-slate-800 antialiased">
+
+<!-- Barra de prueba (solo con MODO_PRUEBA = true) -->
+<div id="barraPrueba" hidden class="bg-slate-900 text-white">
+  <div class="mx-auto max-w-xl px-3 py-2">
+    <p class="mb-1.5 text-xs font-semibold">MODO PRUEBA · simular día</p>
+    <div id="diasPrueba" class="grid grid-cols-8 gap-1"></div>
+  </div>
+</div>
+
+<header class="bg-white">
+  <div class="mx-auto flex max-w-xl items-center gap-3 px-4 py-4">
+    <div class="h-14 w-14 shrink-0 overflow-hidden rounded-2xl">
+      <img id="logo" src="logo_hanoi.jpg" alt="Logo Hanoi Sushi" class="h-full w-full object-cover">
+      <div id="logoRespaldo" hidden class="flex h-full w-full items-center justify-center bg-agua text-white">
+        <svg viewBox="0 0 24 24" class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12h18a9 9 0 0 1-18 0Z"/><path d="M8 21h8M5 8l15-5M5 9.5l15-2"/>
+        </svg>
+      </div>
+    </div>
+    <div class="min-w-0">
+      <h1 class="text-xl font-extrabold leading-tight">Hanoi Sushi</h1>
+      <p class="text-sm text-slate-500">Mall Plaza Oeste · Mall Plaza Norte</p>
+      <p class="text-xs font-semibold text-morado">Exclusivo trabajadores Mall Plaza</p>
+    </div>
+  </div>
+  <p class="border-t border-slate-100 bg-agua/10 px-4 py-2 text-center text-xs font-medium text-slate-700">
+    Solo atención presencial en el local.
+  </p>
+</header>
+
+<main class="mx-auto max-w-xl px-4 pb-10">
+  <section id="promo" class="pt-4" aria-live="polite"></section>
+
+  <div class="sticky top-0 z-10 -mx-4 bg-fondo px-4 pb-3 pt-3">
+    <label for="buscador" class="sr-only">Buscar plato o ingrediente</label>
+    <input id="buscador" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar plato o ingrediente"
+      class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-base outline-none focus:border-agua focus:ring-2 focus:ring-agua/30">
+    <div class="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1">
+      <button type="button" data-tab="gohan" class="rounded-lg py-2.5 text-sm font-bold">Gohan</button>
+      <button type="button" data-tab="rolls" class="rounded-lg py-2.5 text-sm font-bold">Rolls California</button>
+    </div>
+  </div>
+
+  <p id="aviso" hidden class="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"></p>
+  <div id="lista" class="space-y-3">
+    <p class="py-10 text-center text-sm text-slate-500">Cargando carta…</p>
+  </div>
+  <noscript><p class="py-10 text-center text-sm">Activa JavaScript para ver la carta o consulta en caja.</p></noscript>
+
+  <footer class="pt-8 text-center text-xs text-slate-400">Precios incluyen IVA.</footer>
+</main>
+
+<dialog id="modal" aria-labelledby="mNombre" class="w-full max-h-[92vh] max-w-xl overflow-y-auto rounded-t-3xl bg-white p-0 sm:rounded-3xl">
+  <div id="mFoto" class="aspect-[4/3] max-h-[25vh] w-full bg-slate-100"></div>
+  <div class="p-5 pb-7">
+    <p id="mCategoria" class="text-xs font-semibold text-morado"></p>
+    <h2 id="mNombre" class="mt-1 text-xl font-extrabold"></h2>
+    <p class="mt-3 text-xs font-semibold text-slate-400">Ingredientes</p>
+    <p id="mIngredientes" class="mt-1 text-sm leading-relaxed text-slate-600"></p>
+    <div id="mProteinas" hidden></div>
+    <p id="mPrecio" class="mt-4 text-2xl font-extrabold text-agua"></p>
+    <button type="button" id="mCerrar" class="mt-5 w-full rounded-xl bg-agua py-3 font-bold text-white">Volver a la carta</button>
+  </div>
+</dialog>
+
+<script>
+/* =====================================================
+   CONFIGURACIÓN (lo único que necesitas tocar)
+   ===================================================== */
+const MODO_PRUEBA = true;          // Cambia a false ANTES de imprimir el QR
+const SHEETS_CSV_MENU = '';        // Enlace CSV publicado de la pestaña "Menu"
+const SHEETS_CSV_PROMOS = '';      // Enlace CSV publicado de la pestaña "Promos"
+
+/* =====================================================
+   DATOS DE EJEMPLO (solo si AMBOS enlaces están vacíos)
+   ===================================================== */
+const EJEMPLO_MENU = [
+  ['Gohan', 'Gohan Pollo Teriyaki', 'Arroz sushi, pollo teriyaki, palta, queso crema, ciboulette, sésamo', 5990],
+  ['Gohan', 'Gohan Salmón', 'Arroz sushi, salmón, palta, queso crema, ciboulette, sésamo', 6990],
+  ['Gohan', 'Gohan Camarón Furai', 'Arroz sushi, camarón apanado, palta, queso crema, cebollín', 6490],
+  ['Gohan', 'Gohan Veggie', 'Arroz sushi, champiñón, palta, pepino, zanahoria, sésamo', 5490],
+  ['Rolls California', 'Rolls California 20 piezas', 'Arroz, nori, palta, queso crema, sésamo', 7990],
+  ['Proteina', 'Sake (Salmón)', '', ''],
+  ['Proteina', 'Teri (Pollo)', '', ''],
+  ['Proteina', 'Ebi (Camarón)', '', ''],
+  ['Proteina', 'Maki (Kanikama)', '', '']
+].map(([categoria, nombre, ingredientes, precio]) =>
+  ({ categoria, nombre, ingredientes, precio: String(precio), foto: '', disponible: 'SI' }));
+
+const EJEMPLO_PROMOS = [
+  ['Lunes', 'Lunes de Gohan', 'Gohan Pollo Teriyaki + bebida en lata', 6490],
+  ['Martes', 'Martes de Rolls', '20 piezas California, 2 proteínas a elección', 7990],
+  ['Miercoles', 'Miércoles Salmón', 'Gohan Salmón + bebida en lata', 7490],
+  ['Jueves', 'Jueves California', '20 piezas California + bebida en lata', 8490],
+  ['Viernes', 'Viernes para compartir', '1 Gohan + 20 piezas California', 12990]
+].map(([dia, titulo, descripcion, precio]) =>
+  ({ dia, titulo, descripcion, precio: String(precio), activo: 'SI' }));
+
+/* =====================================================
+   LÓGICA
+   ===================================================== */
+const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const CATEGORIAS = { gohan: 'Gohan', rolls: 'Rolls California' };
+const $ = id => document.getElementById(id);
+
+const estado = { tab: 'gohan', busqueda: '', menu: [], promos: [], diaSimulado: null,
+                 errorMenu: false, cargado: false };
+
+const normalizar = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+
+function crear(tag, clases, texto) {
+  const el = document.createElement(tag);
+  if (clases) el.className = clases;
+  if (texto !== undefined) el.textContent = texto;
+  return el;
+}
+
+function formatoPrecio(valor) {
+  const limpio = String(valor || '').trim().replace(/[.,]\d{1,2}$/, '').replace(/\D/g, '');
+  return limpio ? '$' + Number(limpio).toLocaleString('es-CL', { useGrouping: 'always' }) : '';
+}
+
+/* ---------- Día en Chile ---------- */
+function diaChile() {
+  const corto = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Santiago', weekday: 'short' })
+    .format(new Date());
+  return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(corto);
+}
+const diaActivo = () => estado.diaSimulado ?? diaChile();
+
+/* ---------- CSV ---------- */
+function parsearCSV(texto) {
+  const filas = [];
+  let fila = [], celda = '', comillas = false;
+  texto = texto.replace(/^\uFEFF/, '');
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i];
+    if (comillas) {
+      if (c === '"' && texto[i + 1] === '"') { celda += '"'; i++; }
+      else if (c === '"') comillas = false;
+      else celda += c;
+    } else if (c === '"') comillas = true;
+    else if (c === ',') { fila.push(celda); celda = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && texto[i + 1] === '\n') i++;
+      fila.push(celda); filas.push(fila); fila = []; celda = '';
+    } else celda += c;
+  }
+  if (celda !== '' || fila.length) { fila.push(celda); filas.push(fila); }
+  return filas;
+}
+
+function aObjetos(filas, obligatorias) {
+  if (!filas.length) throw new Error('CSV vacío');
+  const claves = filas[0].map(normalizar);
+  const faltan = obligatorias.filter(k => !claves.includes(k));
+  if (faltan.length) throw new Error('Faltan columnas: ' + faltan.join(', '));
+  return filas.slice(1)
+    .filter(f => f.some(c => c.trim()))
+    .map(f => Object.fromEntries(claves.map((k, i) => [k, (f[i] || '').trim()])));
+}
+
+/* Descarga sin caché. Si falla, usa la última copia buena de este celular. */
+async function leerHoja(url, obligatorias, clave) {
+  const control = new AbortController();
+  const limite = setTimeout(() => control.abort(), 8000);
+  try {
+    const separador = url.includes('?') ? '&' : '?';
+    const res = await fetch(url + separador + '_=' + Date.now(), { cache: 'no-store', signal: control.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const datos = aObjetos(parsearCSV(await res.text()), obligatorias);
+    try { localStorage.setItem(clave, JSON.stringify({ url, fecha: Date.now(), datos })); } catch (e) {}
+    return { datos, copia: false };
+  } catch (error) {
+    console.warn('No se pudo leer la hoja:', error.message);
+    try {
+      const g = JSON.parse(localStorage.getItem(clave));
+      // Solo sirve una copia de hoy: evita mostrar precios o promos antiguas
+      const hoy = f => new Date(f).toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
+      if (g && g.url === url && hoy(g.fecha) === hoy(Date.now())) return { datos: g.datos, copia: true };
+    } catch (e) {}
+    return { datos: null, copia: false };
+  } finally {
+    clearTimeout(limite);
+  }
+}
+
+async function cargarDatos() {
+  const usarEjemplo = !SHEETS_CSV_MENU && !SHEETS_CSV_PROMOS;
+  if (usarEjemplo) {
+    estado.menu = EJEMPLO_MENU;
+    estado.promos = EJEMPLO_PROMOS;
+    mostrarAviso('Carta de ejemplo: platos y precios no son reales.');
+  } else {
+    const [menu, promos] = await Promise.all([
+      SHEETS_CSV_MENU ? leerHoja(SHEETS_CSV_MENU, ['categoria', 'nombre', 'precio', 'disponible'], 'hanoi_menu') : { datos: null },
+      SHEETS_CSV_PROMOS ? leerHoja(SHEETS_CSV_PROMOS, ['dia', 'titulo', 'precio'], 'hanoi_promos') : { datos: [] }
+    ]);
+    estado.errorMenu = !menu.datos;
+    estado.menu = menu.datos || [];
+    estado.promos = promos.datos || [];
+    mostrarAviso(menu.copia || promos.copia
+      ? 'Sin conexión con la carta en línea. Confirma precios y disponibilidad en caja.' : '');
+  }
+  estado.cargado = true;
+  pintarTodo();
+}
+
+function mostrarAviso(texto) {
+  $('aviso').textContent = texto;
+  $('aviso').hidden = !texto;
+}
+
+/* ---------- Fotos ---------- */
+function urlFoto(valor) {
+  const v = String(valor || '').trim();
+  if (!v) return '';
+  if (/(drive|docs)\.google\.com/.test(v)) {
+    const m = v.match(/\/d\/([\w-]+)/) || v.match(/[?&]id=([\w-]+)/);
+    if (m) return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w800`;
+  }
+  return v;
+}
+
+function iconoSinFoto() {
+  const caja = crear('div', 'flex h-full w-full items-center justify-center bg-agua/10 text-agua');
+  caja.innerHTML = '<svg viewBox="0 0 24 24" class="h-10 w-10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>';
+  return caja;
+}
+
+function nodoFoto(plato) {
+  const src = urlFoto(plato.foto);
+  if (!src) return iconoSinFoto();
+  const img = crear('img', 'h-full w-full object-cover');
+  img.alt = plato.nombre;
+  img.loading = 'lazy';
+  img.referrerPolicy = 'no-referrer';
+  img.onerror = () => img.replaceWith(iconoSinFoto());
+  img.src = src;
+  return img;
+}
+
+/* ---------- Pintado ---------- */
+function categoriaDe(plato) {
+  const c = normalizar(plato.categoria);
+  if (c.includes('gohan')) return 'gohan';
+  if (c.includes('california')) return 'rolls';
+  return null;
+}
+const PROTEINAS_BASE = ['Sake (Salmón)', 'Teri (Pollo)', 'Ebi (Camarón)', 'Maki (Kanikama)'];
+/* Filas "Proteina" de la hoja. Si no hay ninguna, se usan las 4 base. */
+function proteinas() {
+  const filas = estado.menu.filter(p => normalizar(p.categoria) === 'proteina' && p.nombre);
+  return filas.length ? filas.filter(disponible).map(p => p.nombre) : PROTEINAS_BASE;
+}
+const disponible = p => !['no', 'agotado'].includes(normalizar(p.disponible));
+
+function pintarPromo() {
+  const caja = $('promo');
+  caja.replaceChildren();
+  if (!estado.cargado) return;
+  const dia = diaActivo();
+
+  if (dia >= 5) {
+    const aviso = crear('div', 'rounded-2xl border border-morado/30 bg-white p-4');
+    aviso.append(
+      crear('p', 'font-bold text-morado', 'Las promos semanales vuelven el lunes'),
+      crear('p', 'mt-1 text-sm text-slate-500', 'Hoy puedes pedir la carta regular.'));
+    caja.append(aviso);
+    return;
+  }
+
+  const hoy = estado.promos.filter(p =>
+    normalizar(p.dia) === normalizar(DIAS[dia]) && !['no', 'agotado'].includes(normalizar(p.activo)) && p.titulo);
+
+  hoy.forEach(p => {
+    const banner = crear('div', 'mb-2 rounded-2xl bg-morado p-5 text-white shadow-lg shadow-morado/20');
+    banner.append(
+      crear('p', 'text-xs font-semibold text-white/80', 'Promo del ' + DIAS[dia].toLowerCase()),
+      crear('p', 'mt-1 text-xl font-extrabold leading-tight', p.titulo));
+    if (p.descripcion) banner.append(crear('p', 'mt-1 text-sm text-white/90', p.descripcion));
+    if (formatoPrecio(p.precio)) banner.append(crear('p', 'mt-3 text-3xl font-extrabold', formatoPrecio(p.precio)));
+    caja.append(banner);
+  });
+}
+
+function tarjeta(plato) {
+  const boton = crear('button', 'flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-sm active:scale-[.99]');
+  boton.type = 'button';
+  const foto = crear('div', 'h-20 w-20 shrink-0 overflow-hidden rounded-xl');
+  foto.append(nodoFoto(plato));
+  const info = crear('div', 'min-w-0 flex-1');
+  info.append(
+    crear('h3', 'font-bold leading-snug', plato.nombre),
+    crear('p', 'mt-0.5 truncate text-xs text-slate-500',
+      categoriaDe(plato) === 'rolls' ? 'Elige 2 proteínas (10 y 10)' : plato.ingredientes || ''),
+    crear('p', 'mt-1.5 text-lg font-extrabold text-agua', formatoPrecio(plato.precio) || 'Consultar en caja'));
+  boton.append(foto, info);
+  boton.onclick = () => abrirModal(plato);
+  return boton;
+}
+
+function pintarLista() {
+  const lista = $('lista');
+  if (!estado.cargado) return;
+  lista.replaceChildren();
+
+  document.querySelectorAll('[data-tab]').forEach(b => {
+    const activo = !estado.busqueda && b.dataset.tab === estado.tab;
+    b.className = 'rounded-lg py-2.5 text-sm font-bold ' + (activo ? 'bg-agua text-white shadow' : 'text-slate-600');
+    b.setAttribute('aria-pressed', activo);
+  });
+
+  const vacio = texto => lista.append(crear('p', 'py-10 text-center text-sm text-slate-500', texto));
+
+  if (estado.errorMenu) {
+    vacio('No pudimos cargar la carta. Consulta en caja.');
+    const b = crear('button', 'mx-auto block rounded-xl bg-agua px-6 py-3 font-bold text-white', 'Reintentar');
+    b.onclick = cargarDatos;
+    lista.append(b);
+    return;
+  }
+
+  // Al buscar se revisan las dos categorías; sin búsqueda, solo la pestaña activa
+  const q = normalizar(estado.busqueda);
+  const claves = q ? Object.keys(CATEGORIAS) : [estado.tab];
+  let total = 0;
+  claves.forEach(clave => {
+    const platos = estado.menu.filter(p =>
+      p.nombre && disponible(p) && categoriaDe(p) === clave &&
+      (!q || normalizar([p.nombre, p.ingredientes, ...(clave === 'rolls' ? proteinas() : [])].join(' ')).includes(q)));
+    if (!platos.length) return;
+    if (q) lista.append(crear('h2', 'pt-1 text-sm font-bold text-slate-500', CATEGORIAS[clave]));
+    platos.forEach(p => lista.append(tarjeta(p)));
+    total += platos.length;
+  });
+  if (!total) vacio(q ? 'No encontramos platos con esa búsqueda.' : 'No hay platos disponibles en esta categoría por ahora.');
+}
+
+function pintarPrueba() {
+  if (!MODO_PRUEBA) return;
+  $('barraPrueba').hidden = false;
+  const opciones = [['Hoy', null], ...DIAS.map((d, i) => [d.slice(0, 2), i])];
+  $('diasPrueba').replaceChildren(...opciones.map(([texto, valor]) => {
+    const activo = estado.diaSimulado === valor;
+    const b = crear('button', 'rounded-md py-1.5 text-xs font-bold ' + (activo ? 'bg-white text-slate-900' : 'bg-white/10'), texto);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', activo);
+    b.onclick = () => { estado.diaSimulado = valor; pintarPrueba(); pintarPromo(); };
+    return b;
+  }));
+}
+
+function pintarTodo() { pintarPromo(); pintarLista(); }
+
+/* ---------- Modal ---------- */
+function abrirModal(plato) {
+  $('mFoto').replaceChildren(nodoFoto(plato));
+  $('mCategoria').textContent = CATEGORIAS[categoriaDe(plato)];
+  $('mNombre').textContent = plato.nombre;
+  $('mIngredientes').textContent = plato.ingredientes || 'Consultar en caja.';
+  $('mPrecio').textContent = formatoPrecio(plato.precio) || 'Consultar en caja';
+  pintarProteinas(categoriaDe(plato) === 'rolls');
+  $('modal').showModal();
+  $('modal').scrollTop = 0;
+}
+
+function pintarProteinas(mostrar) {
+  const caja = $('mProteinas');
+  caja.replaceChildren();
+  caja.hidden = !mostrar;
+  if (!mostrar) return;
+  const opciones = proteinas();
+  if (!opciones.length) {
+    caja.append(crear('p', 'mt-4 text-sm font-semibold text-amber-800', 'No quedan proteínas disponibles. Consulta en caja.'));
+    return;
+  }
+  const eleccion = [null, null];
+  const resumen = crear('p', 'mt-4 rounded-xl bg-morado/10 px-3 py-3 text-sm font-bold text-morado', 'Elige una proteína para cada mitad.');
+  resumen.setAttribute('aria-live', 'polite');
+  ['Primeras 10 piezas', 'Otras 10 piezas'].forEach((titulo, mitad) => {
+    const grupo = crear('div', 'mt-2 grid grid-cols-2 gap-2');
+    grupo.setAttribute('role', 'group');
+    grupo.setAttribute('aria-label', titulo);
+    const base = 'rounded-xl border-2 px-2 py-2.5 text-sm font-semibold ';
+    opciones.forEach(nombre => {
+      const b = crear('button', base + 'border-slate-200', nombre);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', 'false');
+      b.onclick = () => {
+        eleccion[mitad] = nombre;
+        [...grupo.children].forEach(x => {
+          x.className = base + (x === b ? 'border-agua bg-agua text-white' : 'border-slate-200');
+          x.setAttribute('aria-pressed', x === b);
+        });
+        if (eleccion[0] && eleccion[1]) {
+          resumen.textContent = 'Pide en caja: ' + (eleccion[0] === eleccion[1]
+            ? '20 ' + eleccion[0] : '10 ' + eleccion[0] + ' + 10 ' + eleccion[1]);
+        }
+      };
+      grupo.append(b);
+    });
+    caja.append(crear('p', 'mt-4 text-sm font-bold', titulo), grupo);
+  });
+  caja.append(resumen);
+}
+
+/* ---------- Eventos ---------- */
+const logoFalla = () => { $('logo').hidden = true; $('logoRespaldo').hidden = false; };
+$('logo').onerror = logoFalla;
+if ($('logo').complete && !$('logo').naturalWidth) logoFalla();
+
+$('buscador').addEventListener('input', e => { estado.busqueda = e.target.value.trim(); pintarLista(); });
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+  estado.tab = b.dataset.tab;
+  estado.busqueda = $('buscador').value = '';
+  pintarLista();
+});
+$('mCerrar').onclick = () => $('modal').close();
+$('modal').addEventListener('click', e => { if (e.target === $('modal')) $('modal').close(); });
+
+// Si la página quedó abierta: actualiza datos al volver y cambia la promo al pasar el día
+let ultimaCarga = Date.now(), ultimoDia = diaChile();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - ultimaCarga > 60000) { ultimaCarga = Date.now(); cargarDatos(); }
+});
+setInterval(() => {
+  if (diaChile() !== ultimoDia) { ultimoDia = diaChile(); cargarDatos(); }
+}, 60000);
+
+pintarPrueba();
+cargarDatos();
+</script>
+</body>
+</html>
